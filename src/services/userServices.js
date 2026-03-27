@@ -1,39 +1,36 @@
+
 // Importamos nuestro pool de conexiones a la BD
 import { pool } from '../db.js';
+
+import bcrypt from 'bcryptjs';
+
 
 // =======================================================
 // Obtener todos los usuarios
 // =======================================================
-export const getAllUsers = async (req, res) => {
-    try {
-        // Ejecutamos consulta SQL
-        const result = await pool.query('SELECT * FROM doc.usuarios');
-        // Devolvemos los resultados en formato JSON
-        res.json(result.rows);
-    } catch (err) {
-        // Si ocurre un error, devolvemos el mensaje de error
-        res.status(500).json({ error: err.message });
-    }
+export const getAllUsers = async () => {
+    // Ejecutamos consulta SQL
+    const result = await pool.query('SELECT * FROM doc.usuarios');
+    // Devolvemos los resultados
+    return result.rows;
 };
 
-export const getUserByEmail = async (req, res) => {
-    // Extraemos el email de los parámetros de la URL
-    const { email } = req.params;
+export const getUserByEmail = async (email) => {
     try {
         // Ejecutamos consulta SQL con parámetro dinámico ($1)
         const result = await pool.query('SELECT * FROM doc.usuarios WHERE email = $1', [email]);
         // Retornamos el resultado
-        res.json(result.rows);
+        return result.rows;
     } catch (err) {
-        // Si ocurre un error, devolvemos el mensaje de error
-        res.status(500).json({ error: err.message });
+        // Si ocurre un error, lanzamos el error
+        throw err;
     }
 };
 
 // =======================================================
 // Buscar usuario por nombre
 // =======================================================
-export const getBuscarNombre = async (nombre) => {
+export const getByName = async (nombre) => {
     // Construimos el patrón de búsqueda con porcentajes para el LIKE
     const buscar = `%${nombre}%`;
     // Ejecutamos consulta SQL con parámetro dinámico ($1)
@@ -47,37 +44,52 @@ export const getBuscarNombre = async (nombre) => {
 // =======================================================
 // Crear un nuevo usuario
 // =======================================================
-export const postCrearUsuario = async (nombre, documento, carnet, email, contrasenia) => {
-    try {
+export const createUser = async (nombre, documento, carnet, email, contrasenia) => {
+
+        // Número de salt rounds (cost). 10 es un valor razonable para desarrollo.
+        const SALT_ROUNDS = 10;
+
+        // Generamos el salt de bcrypt (hash salado internamente)
+        // bcrypt.genSaltSync devuelve el salt de forma síncrona
+        const salt = bcrypt.genSaltSync(SALT_ROUNDS);
+
+        // Generamos el hash a partir de la contraseña y el salt
+        const contraseniaHashed = bcrypt.hashSync(contrasenia, salt);
+    
         // Definimos la consulta SQL con parámetros
         const query = `INSERT INTO doc.usuarios
             (nombre, documento, carnet, email, contrasenia, bloqueado, ultimo_login, activo)
         VALUES ($1, $2, $3, $4, $5, 'N', null, 'A') RETURNING *;`
 
         // Ejecutamos la consulta de inserción con parámetros seguros
-        const result = await pool.query(query, [nombre, documento, carnet, email, contrasenia]);
+        const result = await pool.query(query, [nombre, documento, carnet, email, contraseniaHashed]);
 
         // Retornamos el nuevo usuario creado
         return result.rows[0];
 
-    } catch (err) {
-        // Si ocurre error, lo lanzamos para que lo capture el controlador
-        throw err;
-    }
 };
 
 
 // =======================================================
 // Actualizar usuario
 // =======================================================
-export const actualizarUsuario = async (usuario) => {
+export const updateUser = async (id_usuario, nombre, documento, carnet, email, contrasenia) => {
+    // Número de salt rounds (cost). 10 es un valor razonable para desarrollo.
+    const SALT_ROUNDS = 10;
+
+    // Generamos el salt de bcrypt (hash salado internamente)
+    const salt = bcrypt.genSaltSync(SALT_ROUNDS);
+
+    // Generamos el hash a partir de la contraseña y el salt
+    const contraseniaHashed = bcrypt.hashSync(contrasenia, salt);
+
     const query = `UPDATE doc.usuarios
         SET nombre=$1, documento=$2, carnet=$3, email=$4, contrasenia=$5
         WHERE id_usuario=$6
         RETURNING *;`;
 
     try {
-        const result = await pool.query(query, usuario);
+        const result = await pool.query(query, [nombre, documento, carnet, email, contraseniaHashed, id_usuario]);
         // Solo retornamos la primera fila (el usuario actualizado)
         return result.rows[0]; 
     } catch (err) {
@@ -89,21 +101,21 @@ export const actualizarUsuario = async (usuario) => {
 // =======================================================
 // Eliminar usuario
 // =======================================================
-export const eliminarUsuario = async (id_usuario) => {
-    try {
-        // Verificamos si el usuario existe
-        const usuarioAEliminar = await pool.query('SELECT * FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
+export const deleteUser = async (id_usuario) => { 
 
-        // Si no existe, lanzamos un error
-        if (usuarioAEliminar.rowCount === 0) throw new Error('Usuario no encontrado');
-
-        // Si existe, ejecutamos la sentencia DELETE
-        const result = await pool.query('DELETE FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
-
-        // Confirmamos la eliminación
-        return { message: 'Usuario eliminado correctamente', usuario: usuarioAEliminar.rows[0] };
-    } catch (err) {
-        return { error: err.message };
-    }
+        try {
+            // Verificamos si el usuario existe
+            const usuarioAEliminar = await pool.query('SELECT * FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
+    
+            // Si no existe, lanzamos un error
+            if (usuarioAEliminar.rowCount === 0) throw new Error('Usuario no encontrado');
+    
+            // Si existe, ejecutamos la sentencia DELETE
+            const result = await pool.query('DELETE FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
+    
+            // Confirmamos la eliminación
+            return { message: 'Usuario eliminado correctamente', usuario: usuarioAEliminar.rows[0] };
+        } catch (err) {
+            throw err;
+        }
 };
-
